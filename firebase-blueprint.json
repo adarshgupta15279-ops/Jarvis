@@ -1,0 +1,340 @@
+{
+  "entities": {
+    "PublicConfig": {
+      "title": "PublicConfig",
+      "description": "Public non-sensitive storefront configuration for Jarvis plans, pricing, UPI, WhatsApp, and stock availability.",
+      "type": "object",
+      "properties": {
+        "upiId": {
+          "type": "string",
+          "description": "Merchant UPI ID displayed for QR payments.",
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9._\\-]+@[a-zA-Z0-9.\\-]+$"
+        },
+        "whatsapp": {
+          "type": "string",
+          "description": "Support WhatsApp number in digits with country code.",
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "prices": {
+          "type": "object",
+          "description": "Map of plan key (m1, m3, perm) to INR price."
+        },
+        "stock": {
+          "type": "object",
+          "description": "Map of plan key (m1, m3, perm) to boolean stock availability."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["upiId", "whatsapp", "prices", "stock", "updatedAt"]
+    },
+    "AdminSettings": {
+      "title": "AdminSettings",
+      "description": "Admin-only configuration including APK download URL, notification email, and connected Google Sheet details.",
+      "type": "object",
+      "properties": {
+        "apkUrl": {
+          "type": "string",
+          "description": "Download URL for the Jarvis Android APK.",
+          "maxLength": 500
+        },
+        "ownerEmail": {
+          "type": "string",
+          "description": "Owner contact email.",
+          "maxLength": 160
+        },
+        "sheetId": {
+          "type": "string",
+          "description": "Connected Google Sheets spreadsheet ID.",
+          "maxLength": 128,
+          "pattern": "^([a-zA-Z0-9_\\-]+)?$"
+        },
+        "sheetName": {
+          "type": "string",
+          "description": "Title of the connected Google Sheet.",
+          "maxLength": 120
+        },
+        "upiId": {
+          "type": "string",
+          "description": "Merchant UPI ID.",
+          "maxLength": 100,
+          "pattern": "^[a-zA-Z0-9._\\-]+@[a-zA-Z0-9.\\-]+$"
+        },
+        "whatsapp": {
+          "type": "string",
+          "description": "Support WhatsApp number.",
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "prices": {
+          "type": "object",
+          "description": "Map of plan key (m1, m3, perm) to INR price."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["apkUrl", "ownerEmail", "sheetId", "sheetName", "upiId", "whatsapp", "prices", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer payment order record containing UTR and optional WhatsApp phone (admin-only read/manage).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique hex order ID.",
+          "minLength": 16,
+          "maxLength": 32,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "plan": {
+          "type": "string",
+          "description": "Selected plan key.",
+          "enum": ["m1", "m3", "perm"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "Amount paid in INR."
+        },
+        "utr": {
+          "type": "string",
+          "description": "12-digit UPI UTR reference number.",
+          "minLength": 12,
+          "maxLength": 12,
+          "pattern": "^[0-9]{12}$"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional 10-digit WhatsApp number.",
+          "maxLength": 10,
+          "pattern": "^([0-9]{10})?$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Order verification status.",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "code": {
+          "type": "string",
+          "description": "Assigned activation code once approved.",
+          "maxLength": 100
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional admin verification note.",
+          "maxLength": 300
+        },
+        "timeLabel": {
+          "type": "string",
+          "description": "Formatted IST timestamp string matching Google Sheets Orders tab.",
+          "maxLength": 40
+        },
+        "sheetSynced": {
+          "type": "boolean",
+          "description": "Whether this order has been pushed to the connected Google Sheet."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["id", "plan", "amount", "utr", "phone", "status", "code", "note", "timeLabel", "sheetSynced", "createdAt", "updatedAt"]
+    },
+    "OrderStatus": {
+      "title": "OrderStatus",
+      "description": "PII-free live order verification status document readable only with the random secret orderId.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "Secret random hex order ID.",
+          "minLength": 16,
+          "maxLength": 32,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "plan": {
+          "type": "string",
+          "description": "Selected plan key.",
+          "enum": ["m1", "m3", "perm"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "Order amount in INR."
+        },
+        "status": {
+          "type": "string",
+          "description": "Verification status.",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "code": {
+          "type": "string",
+          "description": "Assigned activation code when approved.",
+          "maxLength": 100
+        },
+        "apkUrl": {
+          "type": "string",
+          "description": "APK download URL revealed when approved.",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["orderId", "plan", "amount", "status", "code", "apkUrl", "updatedAt"]
+    },
+    "UtrLock": {
+      "title": "UtrLock",
+      "description": "Atomic uniqueness lock preventing reuse of any 12-digit UTR number.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "Order ID that claimed this UTR.",
+          "minLength": 16,
+          "maxLength": 32,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["orderId", "createdAt"]
+    },
+    "ActivationCode": {
+      "title": "ActivationCode",
+      "description": "Single-use activation code inventory pool managed by admins and synced with Google Sheets Codes tab.",
+      "type": "object",
+      "properties": {
+        "plan": {
+          "type": "string",
+          "description": "Plan key this code unlocks.",
+          "enum": ["m1", "m3", "perm"]
+        },
+        "code": {
+          "type": "string",
+          "description": "Activation code string.",
+          "minLength": 3,
+          "maxLength": 100
+        },
+        "usedBy": {
+          "type": "string",
+          "description": "Order ID that consumed this code, or empty string if available.",
+          "maxLength": 32,
+          "pattern": "^([a-f0-9]+)?$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["plan", "code", "usedBy", "createdAt", "updatedAt"]
+    },
+    "UsedCodeLock": {
+      "title": "UsedCodeLock",
+      "description": "Permanent, immutable tombstone preventing any delivered activation code from ever being reused or reassigned across any plan.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Original activation code text that was permanently consumed.",
+          "minLength": 3,
+          "maxLength": 100
+        },
+        "plan": {
+          "type": "string",
+          "description": "Plan key for which this code was delivered.",
+          "enum": ["m1", "m3", "perm"]
+        },
+        "orderId": {
+          "type": "string",
+          "description": "Order ID that permanently claimed this code.",
+          "minLength": 16,
+          "maxLength": 32,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "usedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the code was permanently locked."
+        }
+      },
+      "required": ["code", "plan", "orderId", "usedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin user record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Admin email address.",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/config/public": {
+      "schema": { "$ref": "#/entities/PublicConfig" },
+      "description": "Public storefront plans, UPI ID, WhatsApp number, and live stock status."
+    },
+    "/config/settings": {
+      "schema": { "$ref": "#/entities/AdminSettings" },
+      "description": "Admin-only settings including Google Sheets ID and pricing."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer payment submissions containing UTR and optional phone (admin-only reads/updates)."
+    },
+    "/orderStatus/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderStatus" },
+      "description": "PII-free order verification status readable only with the random secret orderId."
+    },
+    "/utrs/{utr}": {
+      "schema": { "$ref": "#/entities/UtrLock" },
+      "description": "Atomic unique lock per 12-digit UTR number preventing duplicate submissions."
+    },
+    "/codes/{codeId}": {
+      "schema": { "$ref": "#/entities/ActivationCode" },
+      "description": "Admin-only activation code inventory synced with Google Sheets Codes tab."
+    },
+    "/usedCodes/{codeKey}": {
+      "schema": { "$ref": "#/entities/UsedCodeLock" },
+      "description": "Permanent immutable registry of delivered activation codes that can never be edited, deleted, or reused."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized administrator UIDs."
+    }
+  }
+}

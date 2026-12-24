@@ -1,0 +1,332 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable Hardened Primitives
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHexOrderId(id) {
+      return id is string && id.size() >= 16 && id.size() <= 32 && id.matches('^[a-f0-9]+$');
+    }
+
+    function isValidUtrId(utr) {
+      return utr is string && utr.size() == 12 && utr.matches('^[0-9]{12}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email == 'adarshgupta15279@gmail.com' &&
+          request.auth.token.email_verified == true
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPricesMap(prices) {
+      return prices is map &&
+        prices.keys().hasAll(['m1', 'm3', 'perm']) &&
+        prices.keys().hasOnly(['m1', 'm3', 'perm']) &&
+        prices.m1 is number && prices.m1 > 0 && prices.m1 <= 100000 &&
+        prices.m3 is number && prices.m3 > 0 && prices.m3 <= 100000 &&
+        prices.perm is number && prices.perm > 0 && prices.perm <= 100000;
+    }
+
+    function isValidStockMap(stock) {
+      return stock is map &&
+        stock.keys().hasAll(['m1', 'm3', 'perm']) &&
+        stock.keys().hasOnly(['m1', 'm3', 'perm']) &&
+        stock.m1 is bool &&
+        stock.m3 is bool &&
+        stock.perm is bool;
+    }
+
+    function isValidPublicConfig(data) {
+      return data.keys().hasAll(['upiId', 'whatsapp', 'prices', 'stock', 'updatedAt']) &&
+        data.keys().hasOnly(['upiId', 'whatsapp', 'prices', 'stock', 'updatedAt']) &&
+        data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 100 &&
+        data.upiId.matches('^[a-zA-Z0-9._\\-]+@[a-zA-Z0-9.\\-]+$') &&
+        data.whatsapp is string && data.whatsapp.size() >= 10 && data.whatsapp.size() <= 15 &&
+        data.whatsapp.matches('^[0-9]{10,15}$') &&
+        isValidPricesMap(data.prices) &&
+        isValidStockMap(data.stock) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSettings(data) {
+      return data.keys().hasAll(['apkUrl', 'ownerEmail', 'sheetId', 'sheetName', 'upiId', 'whatsapp', 'prices', 'updatedAt']) &&
+        data.keys().hasOnly(['apkUrl', 'ownerEmail', 'sheetId', 'sheetName', 'upiId', 'whatsapp', 'prices', 'updatedAt']) &&
+        data.apkUrl is string && data.apkUrl.size() <= 500 &&
+        data.ownerEmail is string && data.ownerEmail.size() <= 160 &&
+        data.sheetId is string && data.sheetId.size() <= 128 && data.sheetId.matches('^([a-zA-Z0-9_\\-]+)?$') &&
+        data.sheetName is string && data.sheetName.size() <= 120 &&
+        data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 100 &&
+        data.upiId.matches('^[a-zA-Z0-9._\\-]+@[a-zA-Z0-9.\\-]+$') &&
+        data.whatsapp is string && data.whatsapp.size() >= 10 && data.whatsapp.size() <= 15 &&
+        data.whatsapp.matches('^[0-9]{10,15}$') &&
+        isValidPricesMap(data.prices) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlan(plan) {
+      return plan is string && plan in ['m1', 'm3', 'perm'];
+    }
+
+    function expectedPlanAmount(plan) {
+      return exists(/databases/$(database)/documents/config/public)
+        ? get(/databases/$(database)/documents/config/public).data.prices[plan]
+        : (plan == 'm1' ? 249 : (plan == 'm3' ? 349 : 749));
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['id', 'plan', 'amount', 'utr', 'phone', 'status', 'code', 'note', 'timeLabel', 'sheetSynced', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'plan', 'amount', 'utr', 'phone', 'status', 'code', 'note', 'timeLabel', 'sheetSynced', 'createdAt', 'updatedAt']) &&
+        isValidHexOrderId(data.id) &&
+        isValidPlan(data.plan) &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000 &&
+        isValidUtrId(data.utr) &&
+        data.phone is string && data.phone.size() <= 10 && data.phone.matches('^([0-9]{10})?$') &&
+        data.status is string && data.status in ['pending', 'approved', 'rejected'] &&
+        data.code is string && data.code.size() <= 100 &&
+        data.note is string && data.note.size() <= 300 &&
+        data.timeLabel is string && data.timeLabel.size() <= 40 &&
+        data.sheetSynced is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderStatus(data) {
+      return data.keys().hasAll(['orderId', 'plan', 'amount', 'status', 'code', 'apkUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['orderId', 'plan', 'amount', 'status', 'code', 'apkUrl', 'updatedAt']) &&
+        isValidHexOrderId(data.orderId) &&
+        isValidPlan(data.plan) &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000 &&
+        data.status is string && data.status in ['pending', 'approved', 'rejected'] &&
+        data.code is string && data.code.size() <= 100 &&
+        data.apkUrl is string && data.apkUrl.size() <= 500 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUtrLock(data) {
+      return data.keys().hasAll(['orderId', 'createdAt']) &&
+        data.keys().hasOnly(['orderId', 'createdAt']) &&
+        isValidHexOrderId(data.orderId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCode(data) {
+      return data.keys().hasAll(['plan', 'code', 'usedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['plan', 'code', 'usedBy', 'createdAt', 'updatedAt']) &&
+        isValidPlan(data.plan) &&
+        data.code is string && data.code.size() >= 3 && data.code.size() <= 100 &&
+        data.usedBy is string && data.usedBy.size() <= 32 && data.usedBy.matches('^([a-f0-9]+)?$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUsedCodeLock(data) {
+      return data.keys().hasAll(['code', 'plan', 'orderId', 'usedAt']) &&
+        data.keys().hasOnly(['code', 'plan', 'orderId', 'usedAt']) &&
+        data.code is string && data.code.size() >= 3 && data.code.size() <= 100 &&
+        isValidPlan(data.plan) &&
+        isValidHexOrderId(data.orderId) &&
+        data.usedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // /config/public — Storefront config (public read, admin write)
+    // /config/settings — Admin-only config (APK URL, Sheet ID)
+    // ------------------------------------------------------------------
+    match /config/public {
+      allow get: if true;
+      allow create: if isAdmin() && isValidPublicConfig(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidPublicConfig(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    match /config/settings {
+      allow get: if isAdmin();
+      allow create: if isAdmin() && isValidAdminSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidAdminSettings(incoming()) && isAdmin() && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /orders/{orderId} — Customer payment submissions (PII protected)
+    // ------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow get: if isValidHexOrderId(orderId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidHexOrderId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().id == orderId &&
+        incoming().status == 'pending' &&
+        incoming().code == '' &&
+        incoming().note == '' &&
+        incoming().sheetSynced == false &&
+        incoming().amount == expectedPlanAmount(incoming().plan) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        !exists(/databases/$(database)/documents/utrs/$(incoming().utr)) &&
+        existsAfter(/databases/$(database)/documents/utrs/$(incoming().utr)) &&
+        getAfter(/databases/$(database)/documents/utrs/$(incoming().utr)).data.orderId == orderId &&
+        existsAfter(/databases/$(database)/documents/orderStatus/$(orderId)) &&
+        getAfter(/databases/$(database)/documents/orderStatus/$(orderId)).data.status == 'pending';
+
+      allow update: if isValidOrder(incoming()) && isValidHexOrderId(orderId) && isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().plan == existing().plan &&
+        incoming().amount == existing().amount &&
+        incoming().utr == existing().utr &&
+        incoming().phone == existing().phone &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'code', 'note', 'sheetSynced', 'updatedAt']) &&
+        (
+          existing().status == 'pending' ||
+          (incoming().status == existing().status && incoming().code == existing().code)
+        );
+
+      allow delete: if isValidHexOrderId(orderId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /orderStatus/{orderId} — PII-free customer verification tracking
+    // ------------------------------------------------------------------
+    match /orderStatus/{orderId} {
+      allow get: if isValidHexOrderId(orderId);
+      allow list: if isAdmin();
+
+      allow create: if isValidHexOrderId(orderId) &&
+        isValidOrderStatus(incoming()) &&
+        incoming().orderId == orderId &&
+        incoming().status == 'pending' &&
+        incoming().code == '' &&
+        incoming().apkUrl == '' &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/orders/$(orderId)) &&
+        getAfter(/databases/$(database)/documents/orders/$(orderId)).data.plan == incoming().plan &&
+        getAfter(/databases/$(database)/documents/orders/$(orderId)).data.amount == incoming().amount;
+
+      allow update: if isValidOrderStatus(incoming()) && isValidHexOrderId(orderId) && isAdmin() &&
+        incoming().orderId == existing().orderId &&
+        incoming().plan == existing().plan &&
+        incoming().amount == existing().amount &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'code', 'apkUrl', 'updatedAt']) &&
+        existing().status == 'pending';
+
+      allow delete: if isValidHexOrderId(orderId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /utrs/{utr} — Unique UTR lock registry (no public reads)
+    // ------------------------------------------------------------------
+    match /utrs/{utr} {
+      allow get: if isValidUtrId(utr) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidUtrId(utr) &&
+        isValidUtrLock(incoming()) &&
+        incoming().createdAt == request.time &&
+        !exists(/databases/$(database)/documents/utrs/$(utr)) &&
+        existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+        getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.utr == utr;
+
+      allow update: if false;
+      allow delete: if isValidUtrId(utr) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // /codes/{codeId} — Activation code pool (admin only)
+    // ------------------------------------------------------------------
+    match /codes/{codeId} {
+      allow get: if isValidId(codeId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(codeId) && isAdmin() &&
+        isValidCode(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidCode(incoming()) && isValidId(codeId) && isAdmin() &&
+        incoming().plan == existing().plan &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['usedBy', 'updatedAt']) &&
+        existing().usedBy == '' &&
+        incoming().usedBy != '';
+
+      allow delete: if isValidId(codeId) && isAdmin() && existing().usedBy == '';
+    }
+
+    // ------------------------------------------------------------------
+    // /usedCodes/{codeKey} — Permanent irreversible single-use code lock
+    // ------------------------------------------------------------------
+    match /usedCodes/{codeKey} {
+      allow get: if isValidId(codeKey) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(codeKey) && isAdmin() &&
+        isValidUsedCodeLock(incoming()) &&
+        incoming().usedAt == request.time &&
+        !exists(/databases/$(database)/documents/usedCodes/$(codeKey));
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // /admins/{uid} — Authorized admins allowlist
+    // ------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid) && isAdmin() &&
+        isValidAdminUser(incoming()) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidAdminUser(incoming()) && isValidId(uid) && isAdmin() &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Connectivity probe used by startup testConnection()
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}

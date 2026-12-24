@@ -1,0 +1,6 @@
+{
+  "name": "Jarvis – Your Personal AI Assistant",
+  "description": "Official Jarvis AI Assistant website with UPI payments, live order verification via Firebase, Google Sheets sync, admin dashboard, and 24x7 Gemini AI support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
